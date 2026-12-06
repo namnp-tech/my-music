@@ -47,6 +47,7 @@ const catLabel = (c) => (c === "" ? UNCAT_LABEL : c);
 // Đọc: luôn lấy bản mới nhất qua GitHub API (không chờ GitHub Pages cập nhật).
 // Ghi: nếu máy này đã nhập GitHub token, mỗi thay đổi được tự lưu vào songs.json → mọi máy đều thấy.
 const LS_TOKEN = "mymusic.token";
+const LS_BASE = "mymusic.base";       // sha của songs.json lúc máy này sửa lần cuối
 const REPO = {
   owner: location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "namnp-tech",
   repo: (location.hostname.endsWith(".github.io") && location.pathname.split("/")[1]) || "my-music",
@@ -178,7 +179,6 @@ async function onSyncClick() {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || dragActive || pushing || pushTimer) return;
   if (Date.now() - lastFetch < 20000) return;
-  if (!getToken() && hasOverrides()) return; // máy chỉ lưu cục bộ: giữ nguyên
   if (getToken() && hasOverrides()) return schedulePush();
   loadSongs(true);
 });
@@ -188,6 +188,11 @@ async function loadSongs(reload = false) {
   const prevSha = remoteSha;
   const data = await fetchRemote();
   if (reload && prevSha && prevSha === remoteSha && !hasOverrides()) return; // không có gì mới
+  // Máy chưa bật đồng bộ nhưng có thay đổi riêng, trong khi bản trên GitHub đã được cập nhật từ máy khác → hỏi
+  if (!getToken() && hasOverrides() && remoteSha && localStorage.getItem(LS_BASE) !== remoteSha) {
+    if (confirm("Danh sách trên GitHub vừa được cập nhật (từ máy khác).\n\nOK = Dùng danh sách mới nhất (bỏ thay đổi riêng của máy này)\nHủy = Giữ danh sách riêng của máy này")) clearOverrides();
+    localStorage.setItem(LS_BASE, remoteSha); // không hỏi lại cho đến khi GitHub có bản mới tiếp
+  }
   // songs.json có thể là mảng bài, hoặc { categories: [...], songs: [...] }
   const defaults = Array.isArray(data) ? data : data.songs || [];
   const jsonCats = Array.isArray(data) ? [] : data.categories || [];
@@ -236,6 +241,7 @@ function persistAll() {
   save(LS_ORDER, songs.map((s) => s.id));
   save(LS_SONGCAT, Object.fromEntries(songs.map((s) => [s.id, catOf(s)])));
   save(LS_CATS, cats);
+  if (remoteSha) localStorage.setItem(LS_BASE, remoteSha); // bản GitHub mà các thay đổi này dựa trên
   editVersion++;
   schedulePush();
 }
