@@ -84,7 +84,6 @@ function startDrag(e, li, handle) {
   const ol = $("playlist");
   li.classList.add("dragging");
   ol.classList.add("sorting");
-  handle.setPointerCapture(e.pointerId);
   let scrollTimer = null, lastY = e.clientY;
 
   const reposition = (x, y) => {
@@ -112,9 +111,9 @@ function startDrag(e, li, handle) {
   }, 30);
   const end = () => {
     clearInterval(scrollTimer);
-    handle.removeEventListener("pointermove", move);
-    handle.removeEventListener("pointerup", end);
-    handle.removeEventListener("pointercancel", end);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
     li.classList.remove("dragging");
     ol.classList.remove("sorting");
     const curId = songs[current]?.id;
@@ -123,9 +122,9 @@ function startDrag(e, li, handle) {
     persistMine();
     render();
   };
-  handle.addEventListener("pointermove", move);
-  handle.addEventListener("pointerup", end);
-  handle.addEventListener("pointercancel", end);
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
 }
 
 function moveSong(i, delta) {
