@@ -31,5 +31,19 @@ Các dạng link đều được: `youtube.com/watch?v=...`, `youtu.be/...`, `yo
 
 > Mẹo: thêm bài trên web bằng ô "Dán link", sau đó bấm **Xuất JSON** để sao chép toàn bộ danh sách rồi dán đè vào `songs.json`.
 
+## Đồng bộ giữa máy tính và điện thoại
+Mặc định, thay đổi trên web chỉ lưu trong trình duyệt của máy đó (dòng trạng thái màu vàng "Chỉ lưu trên máy này").
+Để mọi máy cùng thấy một danh sách, bật đồng bộ một lần trên **mỗi máy bạn dùng để sửa**:
+
+1. Tạo token tại <https://github.com/settings/personal-access-tokens/new>:
+   - *Repository access* → **Only select repositories** → chọn `my-music`
+   - *Permissions* → **Contents: Read and write**
+   - Bấm **Generate token** và sao chép.
+2. Trên web, bấm dòng **☁ Chỉ lưu trên máy này – bấm để bật đồng bộ**, dán token.
+3. Dòng trạng thái chuyển sang màu xanh **☁ Đã đồng bộ**. Từ đó mỗi thay đổi tự lưu vào `songs.json`.
+
+Máy chỉ để nghe (không sửa) thì không cần token: web luôn đọc bản mới nhất từ GitHub mỗi khi mở trang.
+Token chỉ nằm trong trình duyệt của máy bạn, không nằm trong mã nguồn.
+
 ## Lưu ý
 Một số video bị chủ sở hữu chặn phát trên trang khác (embed) — web sẽ báo lỗi và tự chuyển bài.
