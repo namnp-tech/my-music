@@ -7,6 +7,7 @@ Website nghe nhạc kiểu YouTube, chỉ phát những bài hát / video **bạ
 - Bài trước / bài tiếp, phát ngẫu nhiên 🔀, lặp lại (cả danh sách / một bài) 🔁.
 - Chế độ **Chỉ nghe** (ẩn video).
 - Tìm kiếm trong danh sách, xoá bài.
+- **Kéo thả để sắp xếp** hàng đợi: nắm biểu tượng `⠿` ở đầu mỗi bài rồi kéo lên/xuống (dùng được cả chuột và màn hình cảm ứng). Hoặc chọn `⠿` rồi bấm `Alt + ↑/↓`. Thứ tự được lưu lại; bấm **Xuất JSON** để đưa thứ tự mới vào `songs.json`.
 - Dán link YouTube để thêm bài ngay trên web (lưu trong trình duyệt của bạn).
 - Phím tắt: `Space` phát/dừng, `N` bài tiếp, `P` bài trước.
 

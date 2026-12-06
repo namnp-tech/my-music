@@ -76,6 +76,16 @@ button.link { background: none; border: none; color: #3ea6ff; cursor: pointer; f
 }
 .playlist li:hover { background: var(--hover); }
 .playlist li.active { background: #3a1a20; }
+.playlist .handle {
+  cursor: grab; color: #666; font-size: 18px; padding: 6px 2px; touch-action: none;
+  user-select: none; flex-shrink: 0; border-radius: 4px;
+}
+.playlist li:hover .handle, .playlist .handle:focus { color: var(--text); outline: none; }
+.playlist .handle:focus-visible { background: #444; }
+.playlist.sorting, .playlist.sorting * { cursor: grabbing !important; user-select: none; }
+.playlist li.dragging {
+  background: #2f2f2f; outline: 2px dashed var(--accent); outline-offset: -2px; opacity: .9;
+}
 .playlist .idx { width: 20px; text-align: center; color: var(--muted); font-size: 13px; flex-shrink: 0; }
 .playlist li.active .idx { color: var(--accent); }
 .playlist img { width: 120px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: #222; }

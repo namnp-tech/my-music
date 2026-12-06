@@ -4,6 +4,7 @@
 const LS_ADDED = "mymusic.added";     // bài thêm từ giao diện
 const LS_HIDDEN = "mymusic.hidden";   // id bài mặc định đã xoá
 const LS_STATE = "mymusic.state";     // shuffle / repeat / audio-only / bài đang phát
+const LS_ORDER = "mymusic.order";     // thứ tự bài sau khi kéo thả
 
 const $ = (id) => document.getElementById(id);
 let songs = [];          // [{id, title, source: 'default'|'mine'}]
@@ -53,6 +54,14 @@ async function loadSongs() {
     if (seen.has(s.id)) continue;
     seen.add(s.id); list.push({ id: s.id, title: s.title || "", source: "mine" });
   }
+  // Áp dụng thứ tự đã kéo thả (bài mới chưa có trong thứ tự thì nằm cuối)
+  const order = load(LS_ORDER);
+  if (order.length) {
+    const pos = new Map(order.map((id, i) => [id, i]));
+    list.forEach((s, i) => (s._i = i));
+    list.sort((a, b) => (pos.get(a.id) ?? 1e6 + a._i) - (pos.get(b.id) ?? 1e6 + b._i));
+    list.forEach((s) => delete s._i);
+  }
   songs = list;
   render();
   const start = Math.max(0, songs.findIndex((s) => s.id === state.lastId));
@@ -61,6 +70,72 @@ async function loadSongs() {
 
 function persistMine() {
   save(LS_ADDED, songs.filter((s) => s.source === "mine").map(({ id, title }) => ({ id, title })));
+  save(LS_ORDER, songs.map((s) => s.id));
+}
+
+// ---------- Kéo thả để sắp xếp (chuột + cảm ứng) ----------
+function startDrag(e, li, handle) {
+  if ($("search").value.trim()) {
+    $("add-msg").className = "add-msg";
+    $("add-msg").textContent = "Xoá ô tìm kiếm để kéo thả sắp xếp.";
+    return;
+  }
+  e.preventDefault();
+  const ol = $("playlist");
+  li.classList.add("dragging");
+  ol.classList.add("sorting");
+  handle.setPointerCapture(e.pointerId);
+  let scrollTimer = null, lastY = e.clientY;
+
+  const reposition = (x, y) => {
+    const over = document.elementFromPoint(x, y)?.closest("#playlist li");
+    if (!over || over === li) return;
+    const r = over.getBoundingClientRect();
+    ol.insertBefore(li, y > r.top + r.height / 2 ? over.nextSibling : over);
+  };
+  const move = (ev) => {
+    lastY = ev.clientY;
+    reposition(ev.clientX, ev.clientY);
+  };
+  // Tự cuộn danh sách khi kéo gần mép trên/dưới
+  scrollTimer = setInterval(() => {
+    const r = ol.getBoundingClientRect();
+    const edge = 50;
+    let dy = 0;
+    if (lastY < r.top + edge) dy = -12;
+    else if (lastY > r.bottom - edge) dy = 12;
+    if (dy && ol.scrollHeight > ol.clientHeight) {
+      ol.scrollTop += dy;
+      const lr = li.getBoundingClientRect();
+      reposition(lr.left + lr.width / 2, lastY);
+    }
+  }, 30);
+  const end = () => {
+    clearInterval(scrollTimer);
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", end);
+    handle.removeEventListener("pointercancel", end);
+    li.classList.remove("dragging");
+    ol.classList.remove("sorting");
+    const curId = songs[current]?.id;
+    songs = [...ol.children].map((x) => songs[+x.dataset.index]);
+    current = songs.findIndex((s) => s.id === curId);
+    persistMine();
+    render();
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+}
+
+function moveSong(i, delta) {
+  const j = i + delta;
+  if (j < 0 || j >= songs.length) return;
+  const curId = songs[current]?.id;
+  [songs[i], songs[j]] = [songs[j], songs[i]];
+  current = songs.findIndex((s) => s.id === curId);
+  persistMine();
+  render();
 }
 
 // ---------- Hiển thị danh sách ----------
@@ -72,7 +147,9 @@ function render() {
     if (q && !(s.title || "").toLowerCase().includes(q)) return;
     const li = document.createElement("li");
     li.className = i === current ? "active" : "";
+    li.dataset.index = i;
     li.innerHTML = `
+      <span class="handle" title="Kéo để sắp xếp (hoặc Alt + ↑/↓)" tabindex="0">⠿</span>
       <span class="idx">${i === current ? "▶" : i + 1}</span>
       <img loading="lazy" alt="">
       <div class="meta"><div class="t"></div><div class="s"></div></div>
@@ -80,7 +157,16 @@ function render() {
     li.querySelector("img").src = thumb(s.id);
     li.querySelector(".t").textContent = s.title || "(đang lấy tên...)";
     li.querySelector(".s").textContent = s.source === "mine" ? "Bạn đã thêm" : "Danh sách gốc";
-    li.onclick = () => select(i, true);
+    li.onclick = (e) => { if (!e.target.closest(".handle")) select(i, true); };
+    const handle = li.querySelector(".handle");
+    handle.onpointerdown = (e) => startDrag(e, li, handle);
+    handle.onkeydown = (e) => {
+      if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        e.preventDefault();
+        moveSong(i, e.key === "ArrowUp" ? -1 : 1);
+        document.querySelector(`#playlist li[data-index="${i + (e.key === "ArrowUp" ? -1 : 1)}"] .handle`)?.focus();
+      }
+    };
     li.querySelector(".del").onclick = (e) => { e.stopPropagation(); removeSong(i); };
     ol.appendChild(li);
   });
