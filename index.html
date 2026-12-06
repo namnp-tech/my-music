@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>My Music – Nhạc yêu thích của tôi</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -37,15 +37,18 @@
       </form>
       <p id="add-msg" class="add-msg"></p>
 
+      <div id="cat-bar" class="cat-bar"></div>
+      <div id="cat-tools" class="cat-tools hidden"></div>
+
       <div class="list-head">
-        <span>Danh sách phát (<span id="count">0</span>)</span>
+        <span><span id="list-title">Danh sách phát</span> (<span id="count">0</span>)</span>
         <button id="btn-export" class="link" title="Sao chép danh sách dạng JSON để dán vào songs.json">Xuất JSON</button>
       </div>
       <ol id="playlist" class="playlist"></ol>
     </aside>
   </main>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

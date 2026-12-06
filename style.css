@@ -63,6 +63,39 @@ button, input { font: inherit; color: inherit; }
 .add-msg { min-height: 18px; margin: 6px 4px; font-size: 13px; color: var(--muted); }
 .add-msg.err { color: #ff6b6b; }
 
+.cat-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
+  border: 1px solid transparent; background: var(--hover); cursor: pointer; font-size: 14px;
+  max-width: 100%; transition: background .15s, transform .15s;
+}
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip small { color: var(--muted); font-size: 12px; }
+.chip:hover { background: #3a3a3a; }
+.chip.active { background: var(--text); color: #000; }
+.chip.active small { color: #555; }
+.chip.add { background: none; border: 1px dashed #555; color: var(--muted); }
+.chip.add:hover { color: var(--text); border-color: var(--text); }
+.chip.drop { background: var(--accent); color: #fff; transform: scale(1.08); }
+.chip.drop small { color: #fff; }
+body.sorting .chip[data-cat] { border-color: #555; border-style: dashed; }
+.cat-tools { display: flex; gap: 4px; flex-wrap: wrap; margin: -2px 0 6px; }
+.cat-tools button.link { padding: 2px 6px; }
+
+.playlist li.group {
+  position: sticky; top: 0; z-index: 1; justify-content: space-between; padding: 10px 10px 6px;
+  background: var(--panel); border-radius: 0; font-weight: 600; font-size: 14px; color: var(--text);
+  border-bottom: 1px solid #2a2a2a;
+}
+.playlist li.group:hover { background: var(--panel); color: #3ea6ff; }
+.playlist li.group small { color: var(--muted); font-weight: 400; }
+.playlist li.placeholder {
+  cursor: default; justify-content: center; color: var(--muted); font-size: 13px; font-style: italic;
+  border: 1px dashed #3a3a3a; margin: 6px 8px; padding: 14px; text-align: center;
+}
+.playlist li.placeholder:hover { background: none; }
+body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
+
 .list-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 4px 8px; font-weight: 600; }
 button.link { background: none; border: none; color: #3ea6ff; cursor: pointer; font-size: 13px; }
 
