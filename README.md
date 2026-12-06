@@ -9,6 +9,7 @@ Website nghe nhạc kiểu YouTube, chỉ phát những bài hát / video **bạ
 - Tìm kiếm trong danh sách, xoá bài.
 - **Kéo thả để sắp xếp** hàng đợi: nắm biểu tượng `⠿` ở đầu mỗi bài rồi kéo lên/xuống (dùng được cả chuột và màn hình cảm ứng). Hoặc chọn `⠿` rồi bấm `Alt + ↑/↓`. Thứ tự được lưu lại; bấm **Xuất JSON** để đưa thứ tự mới vào `songs.json`.
 - **Danh mục (category)** do bạn tự đặt tên: bấm `＋ Danh mục` để tạo; mở một danh mục để ✎ đổi tên, ◀ ▶ đổi thứ tự, 🗑 xoá (bài trong đó chuyển sang *Chưa phân loại*, không bị xoá).
+- **Di chuyển danh mục**: kéo nút danh mục sang trái/phải, hoặc (ở chế độ *Tất cả*) kéo `⠿` trên tiêu đề nhóm lên/xuống – cả nhóm bài đi theo.
 - **Kéo bài vào danh mục**: kéo `⠿` của bài rồi thả lên nút danh mục ở trên, hoặc (ở chế độ *Tất cả*) thả vào nhóm của danh mục đó trong danh sách.
 - Khi đang mở một danh mục, trình phát chỉ phát các bài trong danh mục đó; bài mới dán link sẽ vào luôn danh mục đang mở.
 - Dán link YouTube để thêm bài ngay trên web (lưu trong trình duyệt của bạn).

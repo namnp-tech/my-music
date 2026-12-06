@@ -142,6 +142,70 @@ function deleteCategory(c) {
   persistAll(); render();
 }
 
+// ---------- Kéo thả danh mục: nút danh mục (trái/phải) hoặc tiêu đề nhóm (lên/xuống, kéo cả nhóm bài) ----------
+function startCatDrag(e, el, kind) {
+  if (e.button !== 0) return;
+  if (kind === "group") e.preventDefault();
+  const container = kind === "chip" ? $("cat-bar") : $("playlist");
+  const sx = e.clientX, sy = e.clientY;
+  let dragging = false;
+
+  const blockOf = (h) => { // tiêu đề + các bài của nhóm
+    const els = [h];
+    for (let n = h.nextElementSibling; n && !n.classList.contains("group"); n = n.nextElementSibling) els.push(n);
+    return els;
+  };
+  const block = kind === "group" ? blockOf(el) : [el];
+  const putBefore = (ref) => block.forEach((x) => container.insertBefore(x, ref));
+  const putAfter = (o) => { const ob = kind === "group" ? blockOf(o) : [o]; const ref = ob[ob.length - 1].nextSibling; block.forEach((x) => container.insertBefore(x, ref)); };
+
+  const move = (ev) => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return; // chưa đủ xa → vẫn là bấm
+      dragging = true;
+      block.forEach((x) => x.classList.add("cat-dragging"));
+      document.body.classList.add("sorting");
+    }
+    ev.preventDefault();
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    if (kind === "chip") {
+      const over = hit?.closest(".chip[data-cat]");
+      if (!over || over === el || !container.contains(over)) return;
+      if (!over.dataset.cat) return putBefore(over); // "Chưa phân loại" luôn đứng cuối
+      const r = over.getBoundingClientRect();
+      return ev.clientX > r.left + r.width / 2 ? putAfter(over) : putBefore(over);
+    }
+    // kind === "group": tìm nhóm dưới con trỏ (trỏ vào tiêu đề hay bài trong nhóm đều được)
+    let li = hit?.closest("#playlist li");
+    while (li && !li.classList.contains("group")) li = li.previousElementSibling;
+    if (!li || li === el) return;
+    if (!li.dataset.cat) return putBefore(li);
+    const ob = blockOf(li);
+    const top = ob[0].getBoundingClientRect().top, bottom = ob[ob.length - 1].getBoundingClientRect().bottom;
+    ev.clientY > (top + bottom) / 2 ? putAfter(li) : putBefore(li);
+  };
+
+  const end = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    if (!dragging) return; // chỉ là bấm bình thường
+    document.body.classList.remove("sorting");
+    // chặn cú "click" phát sinh ngay sau khi thả
+    const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener("click", eat, true);
+    setTimeout(() => window.removeEventListener("click", eat, true), 0);
+    const sel = kind === "chip" ? ".chip[data-cat]" : "li.group";
+    cats = [...container.querySelectorAll(sel)].map((x) => x.dataset.cat).filter((c) => c);
+    persistAll();
+    flash("Đã cập nhật thứ tự danh mục.");
+    render();
+  };
+  window.addEventListener("pointermove", move, { passive: false });
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+}
+
 function shiftCategory(c, dir) {
   const i = cats.indexOf(c), j = i + dir;
   if (i < 0 || j < 0 || j >= cats.length) return;
@@ -172,6 +236,11 @@ function renderCategories() {
     b.innerHTML = `<span></span><small>${count}</small>`;
     b.firstChild.textContent = label;
     b.onclick = () => { state.cat = cat === undefined ? null : cat; saveState(); render(); };
+    if (cat) { // danh mục thật: kéo để đổi vị trí
+      b.classList.add("movable");
+      b.title = "Bấm để mở · Kéo sang trái/phải để đổi vị trí danh mục";
+      b.onpointerdown = (e) => startCatDrag(e, b, "chip");
+    }
     bar.appendChild(b);
   };
   chip("Tất cả", undefined, songs.length, state.cat === null);
@@ -216,7 +285,12 @@ function render() {
     h.className = "group";
     h.dataset.cat = c;
     const n = songs.filter((s) => catOf(s) === c).length;
-    h.innerHTML = `<span class="g-name"></span><small>${n} bài</small>`;
+    h.innerHTML = `<span class="g-left">${c ? '<span class="handle g-handle" title="Kéo để di chuyển cả danh mục">⠿</span>' : ""}<span class="g-name"></span></span><small>${n} bài</small>`;
+    if (c) {
+      const gh = h.querySelector(".g-handle");
+      gh.onpointerdown = (e) => startCatDrag(e, h, "group");
+      gh.onclick = (e) => e.stopPropagation();
+    }
     h.querySelector(".g-name").textContent = catLabel(c);
     h.onclick = () => { state.cat = c; saveState(); render(); };
     h.title = "Mở danh mục này";
