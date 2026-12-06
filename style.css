@@ -63,6 +63,14 @@ button, input { font: inherit; color: inherit; }
 .add-msg { min-height: 18px; margin: 6px 4px; font-size: 13px; color: var(--muted); }
 .add-msg.err { color: #ff6b6b; }
 
+.sync {
+  display: block; width: 100%; text-align: left; margin: 0 0 10px; padding: 7px 12px; border-radius: 8px;
+  border: 1px solid #303030; background: #151515; font-size: 13px; cursor: pointer; color: var(--muted);
+}
+.sync.ok { color: #6fd08c; border-color: #234d30; }
+.sync.local { color: #e0b252; border-color: #4d3f20; }
+.sync.pending, .sync.saving { color: #3ea6ff; border-color: #1d3a55; }
+.sync.err { color: #ff6b6b; border-color: #5a2525; }
 .cat-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
@@ -83,7 +91,28 @@ button, input { font: inherit; color: inherit; }
 .chip.drop { background: var(--accent); color: #fff; transform: scale(1.08); }
 .chip.drop small { color: #fff; }
 body.sorting .chip[data-cat] { border-color: #555; border-style: dashed; }
-.chip.movable { touch-action: none; user-select: none; }
+.chip, .playlist li { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.playlist img { pointer-events: none; }
+.chip.pressing, .playlist li.pressing { transform: scale(.97); background: #333; transition: transform .3s, background .3s; }
+
+/* ===== Điện thoại / máy tính bảng ===== */
+@media (max-width: 1000px) {
+  .topbar { position: static; }
+  /* trình phát dính ở trên khi cuộn danh sách, giống app YouTube */
+  .player-col { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -12px; padding: 0 12px 8px; }
+  .player-wrap { border-radius: 0 0 8px 8px; }
+  .now-title { font-size: 15px; margin: 8px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .controls { gap: 6px; }
+  .controls button { width: 40px; height: 40px; font-size: 16px; }
+  .playlist li.group { position: static; }
+}
+/* Màn hình cảm ứng: nút to hơn, luôn hiện nút xoá */
+@media (hover: none) {
+  .playlist .handle { font-size: 22px; padding: 10px 6px; margin: -6px 0; }
+  .playlist .del { visibility: visible; }
+  .playlist img { width: 100px; }
+  .chip { padding: 8px 12px; }
+}
 .chip.cat-dragging { outline: 2px dashed var(--accent); outline-offset: 2px; opacity: .85; }
 .playlist li.group .g-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .playlist li.group .g-handle { font-size: 16px; padding: 2px; }

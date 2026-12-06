@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>My Music – Nhạc yêu thích của tôi</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
   <header class="topbar">
@@ -36,10 +36,11 @@
         <button type="submit" class="primary">Thêm</button>
       </form>
       <p id="add-msg" class="add-msg"></p>
+      <button id="sync-status" class="sync" type="button">☁ Đang tải…</button>
 
       <div id="cat-bar" class="cat-bar"></div>
       <div id="cat-tools" class="cat-tools hidden"></div>
-      <p class="cat-hint">Mẹo: giữ chuột (hoặc giữ ngón tay) trên nút danh mục rồi kéo sang trái/phải để đổi vị trí · kéo ⠿ của một bài và thả lên nút danh mục để chuyển bài.</p>
+      <p class="cat-hint">Mẹo: <b>máy tính</b> – giữ chuột rồi kéo bài / nút danh mục; <b>điện thoại</b> – nhấn giữ bài hoặc nút danh mục khoảng nửa giây đến khi nó thu nhỏ lại, rồi kéo. Thả bài lên nút danh mục để chuyển danh mục.</p>
 
       <div class="list-head">
         <span><span id="list-title">Danh sách phát</span> (<span id="count">0</span>)</span>
@@ -49,7 +50,7 @@
     </aside>
   </main>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

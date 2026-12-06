@@ -43,13 +43,151 @@ const saveState = () => save(LS_STATE, state);
 const catOf = (s) => s.category || "";
 const catLabel = (c) => (c === "" ? UNCAT_LABEL : c);
 
-// ---------- Tải danh sách ----------
-async function loadSongs() {
-  let data = [];
+// ---------- Đồng bộ qua GitHub (songs.json trong kho) ----------
+// Đọc: luôn lấy bản mới nhất qua GitHub API (không chờ GitHub Pages cập nhật).
+// Ghi: nếu máy này đã nhập GitHub token, mỗi thay đổi được tự lưu vào songs.json → mọi máy đều thấy.
+const LS_TOKEN = "mymusic.token";
+const REPO = {
+  owner: location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "namnp-tech",
+  repo: (location.hostname.endsWith(".github.io") && location.pathname.split("/")[1]) || "my-music",
+};
+const API = `https://api.github.com/repos/${REPO.owner}/${REPO.repo}/contents/songs.json`;
+const OVERRIDE_KEYS = [LS_ADDED, LS_HIDDEN, LS_ORDER, LS_SONGCAT, LS_CATS];
+let remoteSha = null, editVersion = 0, pushTimer = null, pushing = false, lastFetch = 0;
+
+const getToken = () => localStorage.getItem(LS_TOKEN);
+const hasOverrides = () => OVERRIDE_KEYS.some((k) => localStorage.getItem(k) !== null);
+const clearOverrides = () => OVERRIDE_KEYS.forEach((k) => localStorage.removeItem(k));
+const b64decode = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+const b64encode = (str) => { let bin = ""; new TextEncoder().encode(str).forEach((b) => (bin += String.fromCharCode(b))); return btoa(bin); };
+const apiHeaders = (token) => ({ Accept: "application/vnd.github+json", ...(token ? { Authorization: "Bearer " + token } : {}) });
+
+async function fetchRemote(token = getToken()) {
+  lastFetch = Date.now();
   try {
-    const res = await fetch("songs.json", { cache: "no-store" });
-    data = await res.json();
-  } catch (e) { console.warn("Không đọc được songs.json", e); }
+    const r = await fetch(`${API}?ref=main&_=${Date.now()}`, { cache: "no-store", headers: apiHeaders(token) });
+    if (!r.ok) throw new Error("GitHub API " + r.status);
+    const j = await r.json();
+    remoteSha = j.sha;
+    return JSON.parse(b64decode(j.content));
+  } catch (e) {
+    console.warn("Không đọc được qua GitHub API, dùng songs.json của trang", e);
+    try { return await (await fetch("songs.json?_=" + Date.now(), { cache: "no-store" })).json(); }
+    catch (e2) { return []; }
+  }
+}
+
+function exportData() {
+  return {
+    categories: cats,
+    songs: songs.map((s) => ({ title: s.title, url: "https://www.youtube.com/watch?v=" + s.id, category: catOf(s) })),
+  };
+}
+
+function setSync(kind, extra) {
+  const el = $("sync-status");
+  const token = getToken();
+  const text = {
+    local: "☁ Chỉ lưu trên máy này – bấm để bật đồng bộ",
+    ok: "☁ Đã đồng bộ",
+    pending: "☁ Sắp lưu…",
+    saving: "☁ Đang lưu lên GitHub…",
+    err: "⚠ Lỗi đồng bộ" + (extra ? ` (${extra})` : "") + " – bấm để xem",
+  }[kind || (token ? "ok" : "local")];
+  el.textContent = text;
+  el.className = "sync " + (kind || (token ? "ok" : "local"));
+}
+
+function schedulePush() {
+  if (!getToken()) return;
+  setSync("pending");
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushRemote, 1500);
+}
+
+async function pushRemote() {
+  const token = getToken();
+  if (!token) return;
+  pushTimer = null;
+  if (pushing) return schedulePush();
+  pushing = true;
+  setSync("saving");
+  const v = editVersion;
+  const body = JSON.stringify(exportData(), null, 2) + "\n";
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!remoteSha) await fetchRemote(token);
+      const r = await fetch(API, {
+        method: "PUT",
+        headers: { ...apiHeaders(token), "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Cập nhật danh sách nhạc từ website", content: b64encode(body), sha: remoteSha || undefined, branch: "main" }),
+      });
+      if (r.ok) {
+        remoteSha = (await r.json()).content.sha;
+        if (editVersion === v) { clearOverrides(); songs.forEach((s) => (s.source = "default")); }
+        setSync("ok");
+        return;
+      }
+      if (r.status === 409 || r.status === 422) { remoteSha = null; continue; } // bản trên GitHub vừa đổi → lấy sha mới rồi ghi lại
+      setSync("err", r.status === 401 ? "token sai hoặc hết hạn" : r.status === 403 || r.status === 404 ? "token không có quyền ghi" : r.status);
+      return;
+    }
+    setSync("err", "xung đột");
+  } catch (e) {
+    setSync("err", "mất mạng?");
+  } finally {
+    pushing = false;
+  }
+}
+
+async function onSyncClick() {
+  const token = getToken();
+  if (token) {
+    if (confirm("Máy này đang đồng bộ với GitHub.\n\nOK = Lưu lại ngay bây giờ\nHủy = Tắt đồng bộ trên máy này")) return pushRemote();
+    if (confirm("Tắt đồng bộ và xoá token khỏi máy này?")) { localStorage.removeItem(LS_TOKEN); setSync(); }
+    return;
+  }
+  const t = (prompt(
+    "Bật đồng bộ giữa các máy (máy tính, điện thoại...)\n\n" +
+    "Dán GitHub token (fine-grained) có quyền \"Contents: Read and write\" cho kho " + REPO.repo + ".\n" +
+    "Token chỉ lưu trong trình duyệt của máy này.") || "").trim();
+  if (!t) return;
+  setSync("saving");
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO.owner}/${REPO.repo}`, { headers: apiHeaders(t), cache: "no-store" });
+    const j = await r.json();
+    if (!r.ok || !j.permissions?.push) { setSync(); return alert("Token không hợp lệ hoặc không có quyền ghi vào kho " + REPO.repo + "."); }
+  } catch (e) { setSync(); return alert("Không kết nối được GitHub."); }
+  localStorage.setItem(LS_TOKEN, t);
+  if (hasOverrides() && !confirm(
+    "Máy này có thay đổi riêng (chỉ lưu trên máy này) chưa được đồng bộ.\n\n" +
+    "OK = Đưa các thay đổi của máy này lên GitHub (ghi đè bản hiện có)\n" +
+    "Hủy = Bỏ chúng, dùng danh sách đang có trên GitHub")) {
+    clearOverrides();
+    await loadSongs(true);
+    setSync("ok");
+    alert("Đã bật đồng bộ. Từ giờ mọi thay đổi trên máy này sẽ tự lưu lên GitHub.");
+    return;
+  }
+  await loadSongs(true);
+  await pushRemote();
+  alert("Đã bật đồng bộ. Từ giờ mọi thay đổi trên máy này sẽ tự lưu lên GitHub.");
+}
+
+// Quay lại trang (ví dụ mở lại tab trên điện thoại) → lấy bản mới nhất nếu máy này không có thay đổi đang chờ lưu
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || dragActive || pushing || pushTimer) return;
+  if (Date.now() - lastFetch < 20000) return;
+  if (!getToken() && hasOverrides()) return; // máy chỉ lưu cục bộ: giữ nguyên
+  if (getToken() && hasOverrides()) return schedulePush();
+  loadSongs(true);
+});
+
+// ---------- Tải danh sách ----------
+async function loadSongs(reload = false) {
+  const prevSha = remoteSha;
+  const data = await fetchRemote();
+  if (reload && prevSha && prevSha === remoteSha && !hasOverrides()) return; // không có gì mới
   // songs.json có thể là mảng bài, hoặc { categories: [...], songs: [...] }
   const defaults = Array.isArray(data) ? data : data.songs || [];
   const jsonCats = Array.isArray(data) ? [] : data.categories || [];
@@ -86,8 +224,11 @@ async function loadSongs() {
   const v = viewIndices();
   const last = songs.findIndex((s) => s.id === state.lastId);
   const start = last >= 0 ? last : v.length ? v[0] : 0;
+  setSync();
+  if (reload && current >= 0 && last >= 0) { current = last; render(); return; } // đang phát bài nào thì giữ nguyên
   render();
   if (songs.length) select(start, false); else showEmpty();
+  if (getToken() && hasOverrides()) schedulePush(); // thay đổi còn chờ từ lần trước
 }
 
 function persistAll() {
@@ -95,6 +236,8 @@ function persistAll() {
   save(LS_ORDER, songs.map((s) => s.id));
   save(LS_SONGCAT, Object.fromEntries(songs.map((s) => [s.id, catOf(s)])));
   save(LS_CATS, cats);
+  editVersion++;
+  schedulePush();
 }
 
 // Các bài trong khung đang xem, theo đúng thứ tự hiển thị (cũng là hàng đợi phát)
@@ -142,69 +285,6 @@ function deleteCategory(c) {
   persistAll(); render();
 }
 
-// ---------- Kéo thả danh mục: nút danh mục (trái/phải) hoặc tiêu đề nhóm (lên/xuống, kéo cả nhóm bài) ----------
-function startCatDrag(e, el, kind) {
-  if (e.button !== 0) return;
-  if (kind === "group") e.preventDefault();
-  const container = kind === "chip" ? $("cat-bar") : $("playlist");
-  const sx = e.clientX, sy = e.clientY;
-  let dragging = false;
-
-  const blockOf = (h) => { // tiêu đề + các bài của nhóm
-    const els = [h];
-    for (let n = h.nextElementSibling; n && !n.classList.contains("group"); n = n.nextElementSibling) els.push(n);
-    return els;
-  };
-  const block = kind === "group" ? blockOf(el) : [el];
-  const putBefore = (ref) => block.forEach((x) => container.insertBefore(x, ref));
-  const putAfter = (o) => { const ob = kind === "group" ? blockOf(o) : [o]; const ref = ob[ob.length - 1].nextSibling; block.forEach((x) => container.insertBefore(x, ref)); };
-
-  const move = (ev) => {
-    if (!dragging) {
-      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return; // chưa đủ xa → vẫn là bấm
-      dragging = true;
-      block.forEach((x) => x.classList.add("cat-dragging"));
-      document.body.classList.add("sorting");
-    }
-    ev.preventDefault();
-    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
-    if (kind === "chip") {
-      const over = hit?.closest(".chip[data-cat]");
-      if (!over || over === el || !container.contains(over)) return;
-      if (!over.dataset.cat) return putBefore(over); // "Chưa phân loại" luôn đứng cuối
-      const r = over.getBoundingClientRect();
-      return ev.clientX > r.left + r.width / 2 ? putAfter(over) : putBefore(over);
-    }
-    // kind === "group": tìm nhóm dưới con trỏ (trỏ vào tiêu đề hay bài trong nhóm đều được)
-    let li = hit?.closest("#playlist li");
-    while (li && !li.classList.contains("group")) li = li.previousElementSibling;
-    if (!li || li === el) return;
-    if (!li.dataset.cat) return putBefore(li);
-    const ob = blockOf(li);
-    const top = ob[0].getBoundingClientRect().top, bottom = ob[ob.length - 1].getBoundingClientRect().bottom;
-    ev.clientY > (top + bottom) / 2 ? putAfter(li) : putBefore(li);
-  };
-
-  const end = () => {
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", end);
-    window.removeEventListener("pointercancel", end);
-    if (!dragging) return; // chỉ là bấm bình thường
-    document.body.classList.remove("sorting");
-    // chặn cú "click" phát sinh ngay sau khi thả
-    const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
-    window.addEventListener("click", eat, true);
-    setTimeout(() => window.removeEventListener("click", eat, true), 0);
-    const sel = kind === "chip" ? ".chip[data-cat]" : "li.group";
-    cats = [...container.querySelectorAll(sel)].map((x) => x.dataset.cat).filter((c) => c);
-    persistAll();
-    flash("Đã cập nhật thứ tự danh mục.");
-    render();
-  };
-  window.addEventListener("pointermove", move, { passive: false });
-  window.addEventListener("pointerup", end);
-  window.addEventListener("pointercancel", end);
-}
 
 function shiftCategory(c, dir) {
   const i = cats.indexOf(c), j = i + dir;
@@ -239,7 +319,7 @@ function renderCategories() {
     if (cat) { // danh mục thật: kéo để đổi vị trí
       b.classList.add("movable");
       b.title = "Bấm để mở · Kéo sang trái/phải để đổi vị trí danh mục";
-      b.onpointerdown = (e) => startCatDrag(e, b, "chip");
+      bindDrag(b, catDrag(b, "chip"), { threshold: 6, longPress: true });
     }
     bar.appendChild(b);
   };
@@ -288,7 +368,8 @@ function render() {
     h.innerHTML = `<span class="g-left">${c ? '<span class="handle g-handle" title="Kéo để di chuyển cả danh mục">⠿</span>' : ""}<span class="g-name"></span></span><small>${n} bài</small>`;
     if (c) {
       const gh = h.querySelector(".g-handle");
-      gh.onpointerdown = (e) => startCatDrag(e, h, "group");
+      bindDrag(gh, catDrag(h, "group"), { handle: true });
+      bindDrag(h, catDrag(h, "group"), { threshold: 6, longPress: true });
       gh.onclick = (e) => e.stopPropagation();
     }
     h.querySelector(".g-name").textContent = catLabel(c);
@@ -316,12 +397,14 @@ function render() {
       <div class="meta"><div class="t"></div><div class="s"></div></div>
       <button class="del" title="Xoá khỏi danh sách">✕</button>`;
     li.querySelector("img").src = thumb(s.id);
+    li.querySelector("img").draggable = false;
     li.querySelector(".t").textContent = s.title || "(đang lấy tên...)";
     li.querySelector(".s").textContent = (state.cat === null && !grouped && cats.length ? catLabel(catOf(s)) + " · " : "") +
       (s.source === "mine" ? "Bạn đã thêm" : "Danh sách gốc");
     li.onclick = (e) => { if (!e.target.closest(".handle")) select(i, true); };
     const handle = li.querySelector(".handle");
-    handle.onpointerdown = (e) => startDrag(e, li);
+    bindDrag(handle, songDrag(li), { handle: true });
+    bindDrag(li, songDrag(li), { threshold: 8, longPress: true }); // chuột: kéo cả dòng; cảm ứng: nhấn giữ
     handle.onkeydown = (e) => {
       if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
@@ -363,79 +446,213 @@ function showEmpty() {
   if (playerReady) player.stopVideo();
 }
 
-// ---------- Kéo thả: sắp xếp & chuyển danh mục (chuột + cảm ứng) ----------
-function startDrag(e, li) {
-  if ($("search").value.trim()) { flash("Xoá ô tìm kiếm để kéo thả sắp xếp."); return; }
-  e.preventDefault();
-  const ol = $("playlist");
-  const idx = +li.dataset.index;
-  li.classList.add("dragging");
-  document.body.classList.add("sorting");
-  let lastX = e.clientX, lastY = e.clientY, chipOver = null;
+// ---------- Kéo thả (chuột, bút, cảm ứng) ----------
+// bindDrag gắn thao tác kéo vào một phần tử:
+//  - Chuột: giữ và kéo (sau ngưỡng `threshold` px).
+//  - Cảm ứng trên tay nắm ⠿ (handle: true): chạm là kéo ngay.
+//  - Cảm ứng ở chỗ khác (longPress: true): nhấn giữ ~0,35 giây rồi kéo (vuốt nhanh thì vẫn cuộn trang bình thường).
+// begin(x, y) trả về { move(x, y), end(), scrollBox } hoặc null nếu không cho kéo.
+let dragActive = false;
+function bindDrag(el, begin, { threshold = 0, handle = false, longPress = false } = {}) {
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || dragActive) return;
+    if (!handle && e.target.closest(".handle, .del, input, a")) return; // tay nắm có xử lý riêng
+    if (e.pointerType === "touch" && !handle) return; // cảm ứng ngoài tay nắm → dùng nhấn giữ
+    if (handle) { e.preventDefault(); e.stopPropagation(); }
+    const sx = e.clientX, sy = e.clientY;
+    let ctrl = null;
+    const move = (ev) => {
+      if (!ctrl) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < threshold) return;
+        ctrl = runDrag(begin, sx, sy);
+        if (!ctrl) return stop();
+      }
+      ev.preventDefault();
+      ctrl.pointer(ev.clientX, ev.clientY);
+    };
+    const up = () => { stop(); if (ctrl) ctrl.finish(); };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  });
 
-  const reposition = (x, y) => {
-    const over = document.elementFromPoint(x, y)?.closest("#playlist li");
-    if (!over || over === li) return;
-    const r = over.getBoundingClientRect();
-    const after = y > r.top + r.height / 2;
-    if (over.classList.contains("group") && !after && !over.previousElementSibling) return; // không thả trước tiêu đề đầu tiên
-    ol.insertBefore(li, after ? over.nextSibling : over);
-  };
-  const markChip = (x, y) => {
-    const c = document.elementFromPoint(x, y)?.closest(".chip[data-cat]");
-    if (c !== chipOver) { chipOver?.classList.remove("drop"); c?.classList.add("drop"); chipOver = c; }
-  };
-  const move = (ev) => {
-    lastX = ev.clientX; lastY = ev.clientY;
-    markChip(lastX, lastY);
-    if (!chipOver) reposition(lastX, lastY);
-  };
-  // Tự cuộn danh sách khi kéo gần mép trên/dưới
-  const scrollTimer = setInterval(() => {
-    if (chipOver) return;
-    const r = ol.getBoundingClientRect();
-    let dy = 0;
-    if (lastY < r.top + 50 && lastY > r.top - 30) dy = -12;
-    else if (lastY > r.bottom - 50) dy = 12;
-    if (dy && ol.scrollHeight > ol.clientHeight) { ol.scrollTop += dy; reposition(lastX, lastY); }
-  }, 30);
-
-  const end = () => {
-    clearInterval(scrollTimer);
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", end);
-    window.removeEventListener("pointercancel", end);
-    li.classList.remove("dragging");
-    document.body.classList.remove("sorting");
-    const curId = songs[current]?.id;
-
-    if (chipOver) {
-      // Thả lên nút danh mục → chuyển bài sang danh mục đó
-      chipOver.classList.remove("drop");
-      setSongCategory(idx, chipOver.dataset.cat);
-      return render();
-    }
-    // Danh mục mới = tiêu đề nhóm đứng trước bài (khi đang xem "Tất cả")
-    let newCat = state.cat === null ? catOf(songs[idx]) : state.cat;
-    for (let p = li.previousElementSibling; p; p = p.previousElementSibling) {
-      if (p.classList.contains("group")) { newCat = p.dataset.cat; break; }
-    }
-    // Ghép thứ tự mới của các bài đang hiển thị vào đúng các vị trí của chúng trong danh sách chung
-    const newVisible = [...ol.querySelectorAll("li.song")].map((x) => +x.dataset.index);
-    const slots = [...newVisible].sort((a, b) => a - b);
-    const next = songs.slice();
-    slots.forEach((p, k) => (next[p] = songs[newVisible[k]]));
-    const moved = songs[idx];
-    songs = next;
-    current = songs.findIndex((s) => s.id === curId);
-    const mi = songs.indexOf(moved);
-    if (catOf(moved) !== newCat) setSongCategory(mi, newCat); else persistAll();
-    render();
-  };
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", end);
-  window.addEventListener("pointercancel", end);
+  if (!longPress) return;
+  el.addEventListener("touchstart", (e) => {
+    if (dragActive || e.touches.length > 1 || e.target.closest(".handle, .del")) return;
+    const t0 = e.touches[0];
+    let x = t0.clientX, y = t0.clientY, ctrl = null;
+    el.classList.add("pressing");
+    const timer = setTimeout(() => {
+      el.classList.remove("pressing");
+      ctrl = runDrag(begin, x, y);
+      if (ctrl && navigator.vibrate) navigator.vibrate(25);
+    }, 350);
+    const move = (ev) => {
+      const t = ev.touches[0];
+      if (!ctrl) {
+        if (Math.hypot(t.clientX - x, t.clientY - y) > 10) cleanup(); // đang vuốt để cuộn
+        return;
+      }
+      ev.preventDefault(); // đang kéo → không cuộn trang
+      ctrl.pointer(t.clientX, t.clientY);
+    };
+    const end = (ev) => {
+      cleanup();
+      if (ctrl) { if (ev.cancelable) ev.preventDefault(); ctrl.finish(); }
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      el.classList.remove("pressing");
+      document.removeEventListener("touchmove", move);
+      document.removeEventListener("touchend", end);
+      document.removeEventListener("touchcancel", end);
+    };
+    document.addEventListener("touchmove", move, { passive: false });
+    document.addEventListener("touchend", end);
+    document.addEventListener("touchcancel", end);
+  }, { passive: true });
+  el.addEventListener("contextmenu", (e) => { if (dragActive || el.classList.contains("pressing")) e.preventDefault(); });
 }
+
+// Bọc controller: tự cuộn khi kéo gần mép màn hình / mép danh sách, chặn cú click sau khi thả
+function runDrag(begin, x, y) {
+  const c = begin(x, y);
+  if (!c) return null;
+  dragActive = true;
+  document.body.classList.add("sorting");
+  let lx = x, ly = y;
+  const timer = setInterval(() => {
+    const edge = 60, speed = 14;
+    // phần trên bị trình phát "dính" che (trên điện thoại)
+    const pc = document.querySelector(".player-col");
+    const top = getComputedStyle(pc).position === "sticky" ? Math.max(0, pc.getBoundingClientRect().bottom) : 0;
+    let dy = 0;
+    if (ly < top + edge) dy = -speed; else if (ly > innerHeight - edge) dy = speed;
+    const box = c.scrollBox;
+    if (box && box.scrollHeight > box.clientHeight + 2) {
+      const r = box.getBoundingClientRect();
+      if (ly < r.top + 40 && ly > r.top - 40) { box.scrollTop -= speed; c.move(lx, ly); return; }
+      if (ly > r.bottom - 40 && ly < r.bottom + 40) { box.scrollTop += speed; c.move(lx, ly); return; }
+    }
+    if (dy) { const before = scrollY; scrollBy(0, dy); if (scrollY !== before) c.move(lx, ly); }
+  }, 30);
+  return {
+    pointer(nx, ny) { lx = nx; ly = ny; c.move(nx, ny); },
+    finish() {
+      clearInterval(timer);
+      dragActive = false;
+      document.body.classList.remove("sorting");
+      const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener("click", eat, true);
+      setTimeout(() => window.removeEventListener("click", eat, true), 50);
+      c.end();
+    },
+  };
+}
+
+// Kéo một bài: sắp xếp trong danh sách, hoặc thả lên nút danh mục để chuyển danh mục
+function songDrag(li) {
+  return () => {
+    if ($("search").value.trim()) { flash("Xoá ô tìm kiếm để kéo thả sắp xếp."); return null; }
+    const ol = $("playlist");
+    const idx = +li.dataset.index;
+    li.classList.add("dragging");
+    let chipOver = null;
+    const reposition = (x, y) => {
+      const over = document.elementFromPoint(x, y)?.closest("#playlist li");
+      if (!over || over === li) return;
+      const r = over.getBoundingClientRect();
+      const after = y > r.top + r.height / 2;
+      if (over.classList.contains("group") && !after && !over.previousElementSibling) return; // không thả trước tiêu đề đầu tiên
+      ol.insertBefore(li, after ? over.nextSibling : over);
+    };
+    return {
+      scrollBox: ol,
+      move(x, y) {
+        const c = document.elementFromPoint(x, y)?.closest(".chip[data-cat]");
+        if (c !== chipOver) { chipOver?.classList.remove("drop"); c?.classList.add("drop"); chipOver = c; }
+        if (!chipOver) reposition(x, y);
+      },
+      end() {
+        li.classList.remove("dragging");
+        const curId = songs[current]?.id;
+        if (chipOver) {
+          chipOver.classList.remove("drop");
+          setSongCategory(idx, chipOver.dataset.cat);
+          return render();
+        }
+        // Danh mục mới = tiêu đề nhóm đứng trước bài (khi đang xem "Tất cả")
+        let newCat = state.cat === null ? catOf(songs[idx]) : state.cat;
+        for (let p = li.previousElementSibling; p; p = p.previousElementSibling) {
+          if (p.classList.contains("group")) { newCat = p.dataset.cat; break; }
+        }
+        // Ghép thứ tự mới của các bài đang hiển thị vào đúng các vị trí của chúng trong danh sách chung
+        const newVisible = [...ol.querySelectorAll("li.song")].map((x) => +x.dataset.index);
+        const slots = [...newVisible].sort((a, b) => a - b);
+        const next = songs.slice();
+        slots.forEach((p, k) => (next[p] = songs[newVisible[k]]));
+        const moved = songs[idx];
+        songs = next;
+        current = songs.findIndex((s) => s.id === curId);
+        const mi = songs.indexOf(moved);
+        if (catOf(moved) !== newCat) setSongCategory(mi, newCat); else persistAll();
+        render();
+      },
+    };
+  };
+}
+
+// Kéo danh mục: nút danh mục (trái/phải) hoặc tiêu đề nhóm (lên/xuống, cả nhóm bài đi theo)
+function catDrag(el, kind) {
+  return () => {
+    const container = kind === "chip" ? $("cat-bar") : $("playlist");
+    const blockOf = (h) => {
+      const els = [h];
+      for (let n = h.nextElementSibling; n && !n.classList.contains("group"); n = n.nextElementSibling) els.push(n);
+      return els;
+    };
+    const block = kind === "group" ? blockOf(el) : [el];
+    const putBefore = (ref) => block.forEach((x) => container.insertBefore(x, ref));
+    const putAfter = (o) => { const ob = kind === "group" ? blockOf(o) : [o]; const ref = ob[ob.length - 1].nextSibling; block.forEach((x) => container.insertBefore(x, ref)); };
+    block.forEach((x) => x.classList.add("cat-dragging"));
+    return {
+      scrollBox: kind === "group" ? container : null,
+      move(x, y) {
+        const hit = document.elementFromPoint(x, y);
+        if (kind === "chip") {
+          const over = hit?.closest(".chip[data-cat]");
+          if (!over || over === el || !container.contains(over)) return;
+          if (!over.dataset.cat) return putBefore(over); // "Chưa phân loại" luôn đứng cuối
+          const r = over.getBoundingClientRect();
+          // nút xuống dòng: hàng khác thì so theo chiều dọc
+          const sameRow = y >= r.top && y <= r.bottom;
+          const after = sameRow ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+          return after ? putAfter(over) : putBefore(over);
+        }
+        let li = hit?.closest("#playlist li");
+        while (li && !li.classList.contains("group")) li = li.previousElementSibling;
+        if (!li || li === el) return;
+        if (!li.dataset.cat) return putBefore(li);
+        const ob = blockOf(li);
+        const top = ob[0].getBoundingClientRect().top, bottom = ob[ob.length - 1].getBoundingClientRect().bottom;
+        y > (top + bottom) / 2 ? putAfter(li) : putBefore(li);
+      },
+      end() {
+        const sel = kind === "chip" ? ".chip[data-cat]" : "li.group";
+        cats = [...container.querySelectorAll(sel)].map((x) => x.dataset.cat).filter((c) => c);
+        persistAll();
+        flash("Đã cập nhật thứ tự danh mục.");
+        render();
+      },
+    };
+  };
+}
+
 
 // Alt + ↑/↓: đổi chỗ với bài kề bên; nếu bài kề thuộc danh mục khác thì chuyển sang danh mục đó
 function moveSong(i, dir) {
@@ -582,12 +799,9 @@ $("btn-repeat").onclick = () => {
 $("audio-only").onchange = (e) => { state.audio = e.target.checked; saveState(); syncToggles(); };
 $("search").oninput = render;
 
+$("sync-status").onclick = onSyncClick;
 $("btn-export").onclick = async () => {
-  const data = {
-    categories: cats,
-    songs: songs.map((s) => ({ title: s.title, url: "https://www.youtube.com/watch?v=" + s.id, category: catOf(s) })),
-  };
-  const text = JSON.stringify(data, null, 2);
+  const text = JSON.stringify(exportData(), null, 2);
   try { await navigator.clipboard.writeText(text); alert("Đã sao chép danh sách (kèm danh mục)! Dán đè vào file songs.json trên GitHub để lưu vĩnh viễn."); }
   catch (e) { prompt("Sao chép đoạn này và dán vào songs.json:", text); }
 };
