@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Music – Nhạc yêu thích của tôi</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo"><span class="logo-icon">▶</span> My Music</div>
+    <input id="search" type="search" placeholder="Tìm bài hát trong danh sách..." />
+  </header>
+
+  <main class="layout">
+    <section class="player-col">
+      <div class="player-wrap">
+        <div id="player"></div>
+        <div id="empty" class="empty hidden">Chưa có bài nào. Dán link YouTube ở bên phải để thêm.</div>
+      </div>
+      <h1 id="now-title" class="now-title">Đang tải...</h1>
+
+      <div class="controls">
+        <button id="btn-prev" title="Bài trước">⏮</button>
+        <button id="btn-play" class="primary" title="Phát / Tạm dừng">▶</button>
+        <button id="btn-next" title="Bài tiếp">⏭</button>
+        <button id="btn-shuffle" class="toggle" title="Phát ngẫu nhiên">🔀</button>
+        <button id="btn-repeat" class="toggle" title="Lặp lại: tắt">🔁</button>
+        <label class="audio-only"><input type="checkbox" id="audio-only" /> Chỉ nghe (ẩn video)</label>
+      </div>
+    </section>
+
+    <aside class="list-col">
+      <form id="add-form" class="add-form">
+        <input id="add-url" type="text" placeholder="Dán link YouTube (bài hát / video)..." required />
+        <button type="submit" class="primary">Thêm</button>
+      </form>
+      <p id="add-msg" class="add-msg"></p>
+
+      <div class="list-head">
+        <span>Danh sách phát (<span id="count">0</span>)</span>
+        <button id="btn-export" class="link" title="Sao chép danh sách dạng JSON để dán vào songs.json">Xuất JSON</button>
+      </div>
+      <ol id="playlist" class="playlist"></ol>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
