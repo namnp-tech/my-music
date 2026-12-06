@@ -70,6 +70,10 @@ button, input { font: inherit; color: inherit; }
   max-width: 100%; transition: background .15s, transform .15s;
 }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .grip { font-style: normal; color: #888; margin-left: -4px; cursor: grab; }
+.chip.active .grip { color: #666; }
+.chip.movable { cursor: grab; }
+.cat-hint { font-size: 12px; color: var(--muted); margin: -2px 2px 8px; }
 .chip small { color: var(--muted); font-size: 12px; }
 .chip:hover { background: #3a3a3a; }
 .chip.active { background: var(--text); color: #000; }

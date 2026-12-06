@@ -233,8 +233,8 @@ function renderCategories() {
     const b = document.createElement("button");
     b.className = "chip" + (active ? " active" : "");
     if (cat !== undefined) b.dataset.cat = cat;
-    b.innerHTML = `<span></span><small>${count}</small>`;
-    b.firstChild.textContent = label;
+    b.innerHTML = `${cat ? '<i class="grip">⠿</i>' : ""}<span class="lbl"></span><small>${count}</small>`;
+    b.querySelector(".lbl").textContent = label;
     b.onclick = () => { state.cat = cat === undefined ? null : cat; saveState(); render(); };
     if (cat) { // danh mục thật: kéo để đổi vị trí
       b.classList.add("movable");
